@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Combo Casino Game</title>
+<link rel="manifest" href="manifest.json">
+<style>
+body{
+margin:0;
+font-family:Arial;
+background:#111;
+color:white;
+text-align:center;
+}
+.topbar{
+background:#222;
+padding:10px;
+font-size:18px;
+}
+.container{
+padding:10px;
+}
+button{
+padding:10px 15px;
+font-size:16px;
+margin:5px;
+border:none;
+border-radius:6px;
+}
+.reels{
+font-size:70px;
+margin:20px;
+}
+.panel{
+background:#222;
+padding:10px;
+margin-top:10px;
+border-radius:10px;
+}
+table{
+width:100%;
+border-collapse:collapse;
+margin-top:10px;
+}
+th,td{
+border:1px solid #555;
+padding:6px;
+}
+.history{
+font-size:14px;
+text-align:left;
+}
+</style>
+</head>
+
+<body>
+
+<div class="topbar">
+Coins: <span id="coins"></span> |
+Won: <span id="won"></span> |
+Lost: <span id="lost"></span> |
+Profit: <span id="profit"></span> |
+Jackpot: <span id="jackpot"></span>
+</div>
+
+<div class="container">
+<button onclick="showGame('slot')">🎰 Slot</button>
+<button onclick="showGame('dice')">🎲 Dice</button>
+
+<!-- SLOT GAME -->
+<div id="slot">
+<div class="reels">
+<span id="r1">🍒</span>
+<span id="r2">🍋</span>
+<span id="r3">⭐</span>
+</div>
+Bet
+<input type="number" id="slotBet" value="10" min="1">
+<br><br>
+<button onclick="spin()">SPIN</button>
+
+<div class="panel">
+<h3>Symbol Rewards</h3>
+<table>
+<tr><th>Symbol</th><th>3 Match</th><th>2 Match</th></tr>
+<tr><td>🍒</td><td>5x</td><td>2x</td></tr>
+<tr><td>🍋</td><td>6x</td><td>2x</td></tr>
+<tr><td>⭐</td><td>8x</td><td>3x</td></tr>
+<tr><td>🍉</td><td>10x</td><td>3x</td></tr>
+<tr><td>7️⃣</td><td>20x</td><td>5x</td></tr>
+</table>
+</div>
+
+<div class="panel">
+<h3>Slot History</h3>
+<div id="slotHistory" class="history"></div>
+</div>
+</div>
+
+<!-- DICE GAME -->
+<div id="dice" style="display:none">
+<div style="font-size:70px;margin:20px" id="diceFace">⚀</div>
+Bet
+<input type="number" id="diceBet" value="10" min="1">
+<br><br>
+<button onclick="rollDice('big')">BIG (⚄-⚅)</button>
+<button onclick="rollDice('small')">SMALL (⚀-⚃)</button>
+
+<div class="panel">
+<h3>Dice History</h3>
+<div id="diceHistory" class="history"></div>
+</div>
+</div>
+
+<div class="panel">
+<h3>Statistics</h3>
+Slot Spins: <span id="slotSpins">0</span><br>
+Dice Rolls: <span id="diceRolls">0</span>
+</div>
+</div>
+
+<script>
+// ==================
+// Offline coin & stats
+// ==================
+var startingCoins = 1000;
+var coins = parseInt(localStorage.getItem("coins")) || startingCoins;
+var totalWin = parseInt(localStorage.getItem("totalWin")) || 0;
+var totalLoss = parseInt(localStorage.getItem("totalLoss")) || 0;
+var jackpot = parseInt(localStorage.getItem("jackpot")) || 0;
+var slotSpins = parseInt(localStorage.getItem("slotSpins")) || 0;
+var diceRolls = parseInt(localStorage.getItem("diceRolls")) || 0;
+var slotHistory = JSON.parse(localStorage.getItem("slotHistory")) || [];
+var diceHistory = JSON.parse(localStorage.getItem("diceHistory")) || [];
+
+// ==================
+// Slot variables
+// ==================
+var reels = [
+"🍒","🍒","🍒","🍒",
+"🍋","🍋","🍋",
+"⭐","⭐",
+"🍉","🍉",
+"7️⃣"
+];
+
+var payout = {
+"🍒":{three:5,two:2},
+"🍋":{three:6,two:2},
+"⭐":{three:8,two:3},
+"🍉":{three:10,two:3},
+"7️⃣":{three:20,two:5}
+};
+
+// ==================
+// Dice variables
+// ==================
+var diceFaces = ["\u2680","\u2681","\u2682","\u2683","\u2684","\u2685"]; // ⚀-⚅
+
+// ==================
+// Save offline
+// ==================
+function saveOffline(){
+  localStorage.setItem("coins", coins);
+  localStorage.setItem("totalWin", totalWin);
+  localStorage.setItem("totalLoss", totalLoss);
+  localStorage.setItem("jackpot", jackpot);
+  localStorage.setItem("slotSpins", slotSpins);
+  localStorage.setItem("diceRolls", diceRolls);
+  localStorage.setItem("slotHistory", JSON.stringify(slotHistory));
+  localStorage.setItem("diceHistory", JSON.stringify(diceHistory));
+}
+
+// ==================
+// Update UI
+// ==================
+function update(){
+  document.getElementById("coins").innerHTML = coins;
+  document.getElementById("won").innerHTML = totalWin;
+  document.getElementById("lost").innerHTML = totalLoss;
+  document.getElementById("profit").innerHTML = coins - startingCoins;
+  document.getElementById("jackpot").innerHTML = jackpot;
+
+  saveOffline();
+}
+
+// ==================
+// Show game
+// ==================
+function showGame(g){
+  document.getElementById("slot").style.display = "none";
+  document.getElementById("dice").style.display = "none";
+  document.getElementById(g).style.display = "block";
+}
+
+// ==================
+// Slot game
+// ==================
+function rand(){ return reels[Math.floor(Math.random()*reels.length)]; }
+
+function spin(){
+  var bet = parseInt(document.getElementById("slotBet").value);
+  if(bet>coins || bet<1) return;
+
+  coins -= bet;
+  var a,b,c;
+  var count = 0;
+
+  var spinAnim = setInterval(function(){
+    count++;
+    if(count<12) document.getElementById("r1").innerHTML = rand();
+    if(count<16) document.getElementById("r2").innerHTML = rand();
+    if(count<20) document.getElementById("r3").innerHTML = rand();
+
+    if(count==12){ a = rand(); document.getElementById("r1").innerHTML = a; }
+    if(count==16){ b = rand(); document.getElementById("r2").innerHTML = b; }
+    if(count==20){
+      clearInterval(spinAnim);
+      c = rand(); document.getElementById("r3").innerHTML = c;
+
+      var win=0;
+      if(a==b && b==c){ win = bet*payout[a].three; if(a=="7️⃣") jackpot++; }
+      else if(a==b){ win = bet*payout[a].two; }
+      else if(b==c){ win = bet*payout[b].two; }
+      else if(a==c){ win = bet*payout[a].two; }
+
+      coins += win;
+      totalWin += win;
+      var netLoss = Math.max(bet-win,0);
+      totalLoss += netLoss;
+
+      slotSpins++;
+      document.getElementById("slotSpins").innerHTML = slotSpins;
+
+      var text = win>0 ? "Bet "+bet+" → WIN "+win : "Bet "+bet+" → LOST "+bet;
+      slotHistory.unshift(text);
+      if(slotHistory.length>5) slotHistory.pop();
+      document.getElementById("slotHistory").innerHTML = slotHistory.join("<br>");
+
+      update();
+    }
+  },80);
+}
+
+// ==================
+// Dice game (fixed animation + faces)
+// ==================
+function rollDice(choice){
+  var bet = parseInt(document.getElementById("diceBet").value);
+  if(bet>coins || bet<1) return;
+
+  coins -= bet;
+  var rolls = 15; // animation frames
+  var current = 0;
+
+  function animateDice(){
+    current++;
+    var faceIndex = Math.floor(Math.random()*6);
+    document.getElementById("diceFace").innerHTML = diceFaces[faceIndex];
+
+    if(current < rolls){
+      setTimeout(animateDice, 60);
+    } else {
+      // final roll
+      var finalRoll = Math.floor(Math.random()*6);
+      document.getElementById("diceFace").innerHTML = diceFaces[finalRoll];
+
+      var win = 0;
+      if((choice=="big" && finalRoll>=3) || (choice=="small" && finalRoll<=2)) win = bet*2;
+
+      coins += win;
+      totalWin += win;
+      totalLoss += Math.max(bet-win,0);
+
+      diceRolls++;
+      document.getElementById("diceRolls").innerHTML = diceRolls;
+
+      var text = win>0 ? "Roll "+(finalRoll+1)+" Bet "+bet+" → WIN "+win : "Roll "+(finalRoll+1)+" Bet "+bet+" → LOST "+bet;
+      diceHistory.unshift(text);
+      if(diceHistory.length>5) diceHistory.pop();
+      document.getElementById("diceHistory").innerHTML = diceHistory.join("<br>");
+
+      update();
+    }
+  }
+
+  animateDice();
+}
+
+// ==================
+// Start game
+// ==================
+window.onload = function(){
+  update();
+};
+</script>
+
+<script>
+if("serviceWorker" in navigator){
+navigator.serviceWorker.register("sw.js");
+}
+</script>
+
+</body>
+</html>
